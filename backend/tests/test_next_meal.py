@@ -112,3 +112,15 @@ def test_endpoint_kids_follow_and_guests(client, now):  # noqa: F811
     assert res.json["text"] == (
         "Heute Abend gibt es Pizza für Person 1 und Salat für Person 2 und Mia. Es kommen Gäste: Müllers."
     )
+
+
+def test_endpoint_temporary_meal(client, now):  # noqa: F811
+    p1, p2 = people_ids(client)
+    plan(client, "2026-11-17", "dinner", [p1], temporary_meal="Pizza vom Kurier")
+    plan(client, "2026-11-17", "dinner", [p2], eating_out=True)
+    res = client.get("/api/next-meal")
+    assert res.json["text"] == "Heute Abend gibt es Pizza vom Kurier für Person 1. Person 2 isst auswärts."
+
+    plan(client, "2026-11-18", "lunch", [p1, p2], temporary_meal="Pizza vom Kurier", leftovers=True)
+    now(21, 30)
+    assert client.get("/api/next-meal").json["text"] == "Morgen Mittag gibt es Reste von Pizza vom Kurier."

@@ -441,7 +441,8 @@ def set_plan():
     """Assign a meal to one or more people for a date + slot.
 
     Body: {date, slot, person_ids: [..], meal_id} or {..., meal_name} to pick an existing
-    meal by name or create it on the fly, or {..., eating_out: true, note?} for eating out.
+    meal by name or create it on the fly, {..., eating_out: true, note?} for eating out, or
+    {..., temporary_meal: "..."} for a one-off dish that isn't added to the meal library.
     """
     data = body()
     day = parse_date(data.get("date"))
@@ -466,11 +467,16 @@ def set_plan():
     if not isinstance(eating_out, bool):
         abort(400, "'eating_out' must be true or false")
     note = clean_str(data.get("note"), "note", 100) if eating_out else None
+    temporary = data.get("temporary_meal") is not None
 
     meal = None
     if eating_out:
-        if data.get("meal_id") is not None or data.get("meal_name") is not None or data.get("leftovers"):
+        if data.get("meal_id") is not None or data.get("meal_name") is not None or data.get("leftovers") or temporary:
             abort(400, "Eating out can't be combined with a meal or leftovers")
+    elif temporary:
+        if data.get("meal_id") is not None or data.get("meal_name") is not None:
+            abort(400, "A temporary meal can't be combined with a meal")
+        note = clean_str(data["temporary_meal"], "temporary_meal", 100, required=True)
     elif data.get("meal_id") is not None:
         if not isinstance(data["meal_id"], int) or isinstance(data["meal_id"], bool):
             abort(400, "'meal_id' must be an integer")
@@ -514,7 +520,8 @@ def previous_meal():
     """The most recent planned meal before a date + slot, as a source for leftovers.
 
     Query: date, slot, person_ids (comma-separated). Looks back up to a week. Returns
-    {meal, date, slot} or {meal: null}.
+    {meal, temporary_meal: null, date, slot}, {meal: null, temporary_meal: "...", date, slot}
+    for a temporary meal, or {meal: null, temporary_meal: null} if there is nothing.
     """
     day = parse_date(request.args.get("date"))
     slot = request.args.get("slot")
@@ -533,7 +540,7 @@ def previous_meal():
     entry = (
         PlanEntry.query.filter(
             PlanEntry.person_id.in_(person_ids),
-            PlanEntry.meal_id.is_not(None),  # eating out leaves nothing over
+            PlanEntry.eating_out.is_(False),  # eating out leaves nothing over
             PlanEntry.date >= day - timedelta(days=LEFTOVER_LOOKBACK_DAYS),
             before,
         )
@@ -541,8 +548,13 @@ def previous_meal():
         .first()
     )
     if entry is None:
-        return jsonify(meal=None)
-    return jsonify(meal=entry.meal.to_dict(), date=entry.date.isoformat(), slot=entry.slot)
+        return jsonify(meal=None, temporary_meal=None)
+    return jsonify(
+        meal=entry.meal.to_dict() if entry.meal else None,
+        temporary_meal=entry.note if entry.meal is None else None,
+        date=entry.date.isoformat(),
+        slot=entry.slot,
+    )
 
 
 @api.delete("/plan/<int:entry_id>")

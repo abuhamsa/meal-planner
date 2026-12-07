@@ -50,6 +50,8 @@ export interface PlanEntry {
   leftovers: boolean;
   /** Eating out (restaurant, invitation...): no meal, optional note with the place. */
   eating_out: boolean;
+  /** A one-off dish that isn't in the meal library: no meal, the dish is the note. */
+  temporary: boolean;
   note: string | null;
   meal: Meal | null;
 }
@@ -71,6 +73,7 @@ export interface AssignInput {
   leftovers?: boolean;
   eating_out?: boolean;
   note?: string | null;
+  temporary_meal?: string;
 }
 
 export interface Me {
@@ -167,7 +170,8 @@ export const api = {
   plan: (start: string, days = 7) => request<PlanEntry[]>("GET", `/plan?start=${start}&days=${days}`),
   assign: (data: AssignInput) => request<PlanEntry[]>("PUT", "/plan", data),
   previousMeal: (date: string, slot: Slot, personIds: number[]) =>
-    request<{ meal: Meal | null; date?: string; slot?: Slot }>(
+    /** `meal` for a meal from the library, `temporary_meal` for a one-off dish, both null if nothing. */
+    request<{ meal: Meal | null; temporary_meal: string | null; date?: string; slot?: Slot }>(
       "GET",
       `/plan/previous?date=${date}&slot=${slot}&person_ids=${personIds.join(",")}`,
     ),

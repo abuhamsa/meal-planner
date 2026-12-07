@@ -129,14 +129,17 @@ Meal.has_recipe = column_property(exists().where(Recipe.meal_id == Meal.id))
 
 
 class PlanEntry(db.Model):
-    """One person eats one meal in one slot on one day, or eats out (no meal)."""
+    """One person eats one meal in one slot on one day, eats out (no meal), or eats a
+    temporary meal: a one-off dish kept only as text in `note`, not in the meal library."""
 
     __tablename__ = "plan_entry"
     __table_args__ = (
         UniqueConstraint("date", "slot", "person_id", name="uq_plan_entry_date_slot_person"),
         CheckConstraint("slot IN ('lunch', 'dinner')", name="ck_plan_entry_slot"),
         CheckConstraint(
-            "(eating_out = 1 AND meal_id IS NULL AND leftovers = 0) OR (eating_out = 0 AND meal_id IS NOT NULL)",
+            "(eating_out = 1 AND meal_id IS NULL AND leftovers = 0)"
+            " OR (eating_out = 0 AND meal_id IS NOT NULL)"
+            " OR (eating_out = 0 AND meal_id IS NULL AND note IS NOT NULL)",
             name="ck_plan_entry_meal_or_out",
         ),
     )
@@ -154,7 +157,7 @@ class PlanEntry(db.Model):
     leftovers = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     # Restaurant, invitation, canteen...: planned, but not a meal from the library.
     eating_out = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
-    # Where, for eating out, e.g. "Restaurant Traube".
+    # Where, for eating out, e.g. "Restaurant Traube"; the dish, for a temporary meal.
     note = db.Column(db.String(100))
 
     person = db.relationship("Person", back_populates="entries")
@@ -168,6 +171,7 @@ class PlanEntry(db.Model):
             "person_id": self.person_id,
             "leftovers": self.leftovers,
             "eating_out": self.eating_out,
+            "temporary": self.meal_id is None and not self.eating_out,
             "note": self.note,
             "meal": self.meal.to_dict() if self.meal else None,
         }

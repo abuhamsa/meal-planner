@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookOpen, Check, ExternalLink, Link2, PartyPopper, Plus, Search, Soup, Star, Store, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ExternalLink, Link2, PartyPopper, PencilLine, Plus, Search, Soup, Star, Store, Trash2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "../components/Toaster";
 import { Avatar, Button, Dialog, Input, Label, Spinner } from "../components/ui";
@@ -24,7 +24,11 @@ export interface PickerTarget {
   personIds: number[];
 }
 
-type Option = { kind: "meal"; meal: Meal } | { kind: "create"; name: string };
+type Option =
+  | { kind: "meal"; meal: Meal }
+  | { kind: "create"; name: string }
+  /** Plan the typed text just this once, without adding it to the meal library. */
+  | { kind: "temp"; name: string };
 
 export function MealPicker({
   target,
@@ -93,11 +97,19 @@ function PickerBody({
   ];
   const { data: previous } = usePreviousMeal(target.date, target.slot, sourceIds);
   const leftoverMeal = previous?.meal ?? null;
+  const leftoverTemp = previous?.temporary_meal ?? null;
+  const leftoverName = leftoverMeal?.name ?? leftoverTemp;
 
   const chooseLeftovers = () => {
-    if (!leftoverMeal || !selected.length || assign.isPending) return;
+    if (!leftoverName || !selected.length || assign.isPending) return;
     assign.mutate(
-      { date: target.date, slot: target.slot, person_ids: selected, meal_id: leftoverMeal.id, leftovers: true },
+      {
+        date: target.date,
+        slot: target.slot,
+        person_ids: selected,
+        ...(leftoverMeal ? { meal_id: leftoverMeal.id } : { temporary_meal: leftoverTemp! }),
+        leftovers: true,
+      },
       { onSuccess: onDone },
     );
   };
@@ -121,7 +133,8 @@ function PickerBody({
     const sorted = q ? [...meals].sort((a, b) => rank(a) - rank(b)) : meals;
     const opts: Option[] = sorted.map((meal) => ({ kind: "meal", meal }));
     if (q && !meals.some((m) => m.name.toLowerCase() === q)) {
-      opts.push({ kind: "create", name: deferredQuery.replace(/\s+/g, " ") });
+      const name = deferredQuery.replace(/\s+/g, " ");
+      opts.push({ kind: "create", name }, { kind: "temp", name });
     }
     return opts;
   }, [meals, deferredQuery]);
@@ -138,7 +151,11 @@ function PickerBody({
         date: target.date,
         slot: target.slot,
         person_ids: selected,
-        ...(opt.kind === "meal" ? { meal_id: opt.meal.id } : { meal_name: opt.name }),
+        ...(opt.kind === "meal"
+          ? { meal_id: opt.meal.id }
+          : opt.kind === "create"
+            ? { meal_name: opt.name }
+            : { temporary_meal: opt.name }),
       },
       { onSuccess: onDone },
     );
@@ -289,7 +306,7 @@ function PickerBody({
         {isFetching && <Spinner className="absolute right-3 top-3 size-4 text-stone-400" />}
       </div>
 
-      {!query && leftoverMeal && previous?.date && previous.slot && (
+      {!query && leftoverName && previous?.date && previous.slot && (
         <button
           type="button"
           onClick={chooseLeftovers}
@@ -300,7 +317,7 @@ function PickerBody({
             <Soup className="size-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">Just leftovers: {leftoverMeal.name}</span>
+            <span className="block truncate text-sm font-medium">Just leftovers: {leftoverName}</span>
             <span className="block text-xs text-stone-500">
               From {formatWeekday(fromISO(previous.date), true)} {previous.slot === "lunch" ? "lunch" : "dinner"}
             </span>
@@ -339,7 +356,7 @@ function PickerBody({
             onClick={() => setOutOpen(true)}
             className={clsx(
               "flex cursor-pointer items-center gap-3 rounded-xl bg-sky-50 px-3 py-2.5 text-left ring-1 ring-sky-200/80 transition hover:bg-sky-100 dark:bg-sky-950/30 dark:ring-sky-800/50 dark:hover:bg-sky-950/60",
-              !leftoverMeal && "-mt-1",
+              !leftoverName && "-mt-1",
             )}
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-200/70 text-sky-800 dark:bg-sky-900/60 dark:text-sky-300">
@@ -360,7 +377,7 @@ function PickerBody({
         )}
         {options.map((opt, i) => (
           <li
-            key={opt.kind === "meal" ? opt.meal.id : "create"}
+            key={opt.kind === "meal" ? opt.meal.id : opt.kind}
             id={`meal-opt-${i}`}
             data-index={i}
             role="option"
@@ -372,7 +389,19 @@ function PickerBody({
               i === active && "bg-stone-100 dark:bg-stone-800",
             )}
           >
-            {opt.kind === "create" ? (
+            {opt.kind === "temp" ? (
+              <>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400">
+                  <PencilLine className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    Add <span className="font-semibold">“{opt.name}”</span> as temporary meal
+                  </span>
+                  <span className="block text-xs text-stone-500">Just this once, not saved to your meals</span>
+                </span>
+              </>
+            ) : opt.kind === "create" ? (
               <>
                 <span className="flex size-8 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">
                   <Plus className="size-4" />
@@ -458,59 +487,74 @@ function MealOption({ meal, current }: { meal: Meal; current: boolean }) {
   );
 }
 
-/** Guests are about the whole lunch or dinner, not one person. Saved right away. */
+/** Guests are about the whole lunch or dinner, not one person. Saved with its own button. */
 function Guests({ date, slot }: { date: string; slot: Slot }) {
   const { data } = usePlanSlots(toISO(weekStart(fromISO(date))));
   const info = slotMap(data).get(`${date}|${slot}`);
   const setGuests = useSetGuests();
+  // Open while entering guests that aren't saved yet (and right after saving, until the plan reloads).
+  const [open, setOpen] = useState(false);
   const [note, setNote] = useState(info?.guests_note ?? "");
   useEffect(() => setNote(info?.guests_note ?? ""), [info?.guests_note]);
 
-  const save = (guests: boolean, guestsNote = note) =>
-    setGuests.mutate({ date, slot, guests, guests_note: guests ? guestsNote.trim() || null : null });
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    setGuests.mutate({ date, slot, guests: true, guests_note: note.trim() || null });
+  };
+  const remove = () => {
+    if (info?.guests) setGuests.mutate({ date, slot, guests: false, guests_note: null });
+    setOpen(false);
+    setNote("");
+  };
 
-  if (!info?.guests) {
+  if (!info?.guests && !open) {
     return (
       <button
         type="button"
-        onClick={() => save(true, "")}
-        disabled={setGuests.isPending}
+        onClick={() => setOpen(true)}
         className="-mb-1 flex w-fit cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-stone-500 ring-1 ring-stone-200 transition hover:bg-violet-50 hover:text-violet-700 hover:ring-violet-200 dark:ring-stone-700 dark:hover:bg-violet-950/40 dark:hover:text-violet-300"
       >
         <PartyPopper className="size-4" /> We have guests
       </button>
     );
   }
+  const saved = Boolean(info?.guests) && note.trim() === (info?.guests_note ?? "");
   return (
-    <div className="-mb-1 flex items-center gap-2 rounded-xl bg-violet-50 p-1.5 pl-3 ring-1 ring-violet-200 dark:bg-violet-950/30 dark:ring-violet-800/60">
+    <form
+      onSubmit={save}
+      className="-mb-1 flex items-center gap-2 rounded-xl bg-violet-50 p-1.5 pl-3 ring-1 ring-violet-200 dark:bg-violet-950/30 dark:ring-violet-800/60"
+    >
       <PartyPopper className="size-4 shrink-0 text-violet-600 dark:text-violet-400" />
       <span className="shrink-0 text-sm font-medium text-violet-900 dark:text-violet-200">Guests</span>
       <input
+        autoFocus={open}
         value={note}
         maxLength={100}
         onChange={(e) => setNote(e.target.value)}
-        onBlur={() => note.trim() !== (info.guests_note ?? "") && save(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            e.currentTarget.blur();
-          }
-        }}
         placeholder="Who's coming? (optional)"
         aria-label="Who's coming?"
         className="h-8 min-w-0 flex-1 rounded-lg bg-white px-2.5 text-sm outline-none ring-1 ring-violet-200 focus:ring-2 focus:ring-violet-500 dark:bg-stone-900 dark:ring-violet-800"
       />
+      <Button type="submit" size="sm" variant="primary" disabled={setGuests.isPending || saved}>
+        {saved ? (
+          <>
+            <Check className="size-4" /> Saved
+          </>
+        ) : (
+          "Save"
+        )}
+      </Button>
       <button
         type="button"
-        onClick={() => save(false)}
+        onClick={remove}
         disabled={setGuests.isPending}
-        aria-label="No guests"
-        title="No guests"
+        aria-label={info?.guests ? "No guests" : "Cancel"}
+        title={info?.guests ? "No guests" : "Cancel"}
         className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-violet-700 hover:bg-violet-100 dark:text-violet-300 dark:hover:bg-violet-900/50"
       >
         <X className="size-4" />
       </button>
-    </div>
+    </form>
   );
 }
 

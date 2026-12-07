@@ -139,7 +139,7 @@ All endpoints are under `/api` and use JSON.
 | `POST /meals` · `GET/PATCH /meals/:id` · `DELETE /meals/:id[?force=true]` | Manage meals |
 | `GET /plan?start=YYYY-MM-DD&days=7` | Plan entries in a date range |
 | `GET /next-meal` | The next lunch or dinner as one German sentence, `{text, date, slot}` (see [Siri](#siri-was-essen-wir-als-nächstes)) |
-| `PUT /plan` | `{date, slot, person_ids, meal_id \| meal_name}`: assign a meal (`meal_name` reuses or creates) |
+| `PUT /plan` | `{date, slot, person_ids, meal_id \| meal_name}`: assign a meal (`meal_name` reuses or creates); `{..., eating_out: true, note?}` for eating out; `{..., temporary_meal}` for a one-off dish that isn't added to the meal library |
 | `DELETE /plan/:id` | Remove one entry |
 | `GET /meals/:id/recipe` | The meal's saved recipe (`404` if none) |
 | `POST /meals/:id/recipe` | Import (or re-import) the recipe from the meal's recipe link; `422` with a message if that fails |
