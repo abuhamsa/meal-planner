@@ -59,6 +59,9 @@ def group_entries(resolved):
     for person, entry in resolved:
         if entry.eating_out:
             key, kind, label = ("out", entry.note), "out", entry.note
+        elif entry.meal_id is None:  # temporary meal: the dish is only the note
+            key, kind = ("temp", entry.note, entry.leftovers), "meal"
+            label = f"Reste von {entry.note}" if entry.leftovers else entry.note
         else:
             key, kind = ("meal", entry.meal_id, entry.leftovers), "meal"
             label = f"Reste von {entry.meal.name}" if entry.leftovers else entry.meal.name

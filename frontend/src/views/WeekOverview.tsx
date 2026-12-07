@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookOpen, ChevronLeft, ChevronRight, Moon, PartyPopper, Pencil, Soup, Store, Sun } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Moon, PartyPopper, Pencil, PencilLine, Soup, Store, Sun } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Spinner } from "../components/ui";
 import type { Meal, Person, PlanEntry, PlanSlot, Slot } from "../lib/api";
@@ -412,7 +412,17 @@ function Cell({
             </span>
           )}
           <span lang="de" className="font-medium leading-snug hyphens-auto">
-            {entry.eating_out || !entry.meal ? (
+            {entry.temporary ? (
+              <>
+                {entry.leftovers && (
+                  <Soup aria-label="Leftovers" className="mr-[0.25em] inline size-[1em] -translate-y-px text-amber-600 dark:text-amber-400">
+                    <title>Leftovers</title>
+                  </Soup>
+                )}
+                <PencilLine aria-label="Temporary meal" className="mr-[0.25em] inline size-[0.85em] -translate-y-px text-stone-400" />
+                {entry.note}
+              </>
+            ) : entry.eating_out || !entry.meal ? (
               <span className="text-sky-700 dark:text-sky-300">
                 <Store className="mr-[0.2em] inline size-[0.85em] -translate-y-px" />
                 {entry.note || "Eating out"}

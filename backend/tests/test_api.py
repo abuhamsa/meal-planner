@@ -342,6 +342,58 @@ def test_db_rejects_entry_without_meal_unless_eating_out(app):
             db.session.commit()
 
 
+# --- temporary meals --------------------------------------------------------
+
+
+def test_temporary_meal_entry(client):
+    p1, p2 = people_ids(client)
+    base = {"date": "2026-11-12", "slot": "dinner", "person_ids": [p1, p2]}
+    res = client.put("/api/plan", json={**base, "temporary_meal": "  Pizza vom Kurier "})
+    assert res.status_code == 200
+    assert [(e["temporary"], e["eating_out"], e["note"], e["meal"]) for e in res.json] == [
+        (True, False, "Pizza vom Kurier", None)
+    ] * 2
+    assert client.get("/api/meals").json == []  # not added to the library
+
+    # Switching to a real meal clears the temporary one.
+    res = client.put("/api/plan", json={**base, "person_ids": [p1], "meal_name": "Soup"})
+    mine = next(e for e in res.json if e["person_id"] == p1)
+    assert (mine["temporary"], mine["note"], mine["meal"]["name"]) == (False, None, "Soup")
+
+    # A temporary meal can be eaten up as leftovers, too.
+    prev = client.get(f"/api/plan/previous?date=2026-11-13&slot=lunch&person_ids={p2}").json
+    assert prev == {"meal": None, "temporary_meal": "Pizza vom Kurier", "date": "2026-11-12", "slot": "dinner"}
+    res = client.put(
+        "/api/plan",
+        json={"date": "2026-11-13", "slot": "lunch", "person_ids": [p2], "temporary_meal": "Pizza vom Kurier", "leftovers": True},
+    )
+    assert [(e["temporary"], e["leftovers"], e["note"]) for e in res.json] == [(True, True, "Pizza vom Kurier")]
+    prev = client.get(f"/api/plan/previous?date=2026-11-13&slot=lunch&person_ids={p1}").json
+    assert (prev["meal"]["name"], prev["temporary_meal"]) == ("Soup", None)
+
+
+def test_temporary_meal_validation(client):
+    p1, _ = people_ids(client)
+    base = {"date": "2026-11-12", "slot": "lunch", "person_ids": [p1]}
+    assert client.put("/api/plan", json={**base, "temporary_meal": "  "}).status_code == 400
+    assert client.put("/api/plan", json={**base, "temporary_meal": 3}).status_code == 400
+    assert client.put("/api/plan", json={**base, "temporary_meal": "x" * 101}).status_code == 400
+    assert client.put("/api/plan", json={**base, "temporary_meal": "X", "meal_name": "Y"}).status_code == 400
+    assert client.put("/api/plan", json={**base, "temporary_meal": "X", "eating_out": True}).status_code == 400
+
+
+def test_db_rejects_temporary_meal_without_text(app):
+    import sqlalchemy
+    from datetime import date
+
+    from mealplanner.models import PlanEntry
+
+    with app.app_context():
+        db.session.add(PlanEntry(date=date(2026, 11, 12), slot="lunch", person_id=1, meal_id=None, note=None))
+        with pytest.raises(sqlalchemy.exc.IntegrityError):
+            db.session.commit()
+
+
 # --- guests -----------------------------------------------------------------
 
 

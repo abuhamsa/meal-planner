@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookOpen, ExternalLink, Moon, PartyPopper, Plus, Store, Sun } from "lucide-react";
+import { BookOpen, ExternalLink, Moon, PartyPopper, PencilLine, Plus, Store, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Spinner } from "../components/ui";
 import type { Meal, Person, PlanEntry, PlanSlot, Slot } from "../lib/api";
@@ -166,6 +166,7 @@ function SlotCell({
       <div className="flex flex-col gap-1.5">
         {[...groups.entries()].map(([key, { entry, seats: eaters }]) => {
           const meal = entry.meal;
+          const out = !meal && !entry.temporary;
           const pick = () => onPick(ownIds(eaters));
           return (
           <div
@@ -176,7 +177,7 @@ function SlotCell({
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick())}
             className={clsx(
               "group flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 ring-1 transition",
-              meal
+              !out
                 ? "bg-stone-50 ring-stone-200/70 hover:bg-brand-50 hover:ring-brand-200 dark:bg-stone-800/60 dark:ring-stone-700/60 dark:hover:bg-brand-900/30 dark:hover:ring-brand-700/50"
                 : "bg-sky-50/70 ring-sky-200/70 hover:bg-sky-100/70 hover:ring-sky-300 dark:bg-sky-950/30 dark:ring-sky-800/50 dark:hover:bg-sky-950/50",
             )}
@@ -202,6 +203,13 @@ function SlotCell({
               )}
               {meal ? (
                 <span className="truncate text-sm font-medium">{meal.name}</span>
+              ) : entry.temporary ? (
+                <>
+                  <PencilLine className="size-4 shrink-0 text-stone-400" aria-label="Temporary meal" />
+                  <span className="truncate text-sm font-medium" title="Temporary meal, not in your library">
+                    {entry.note}
+                  </span>
+                </>
               ) : (
                 <>
                   <Store className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
